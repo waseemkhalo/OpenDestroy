@@ -1019,6 +1019,34 @@ fn guard_transcript_value(mut value: serde_json::Value) -> Result<serde_json::Va
     Ok(value)
 }
 
+/// Live preview runs only for on-device Parakeet speech. Cloud providers
+/// would bill every preview pass, and Whisper is too slow to re-run on the
+/// growing recording several times a second.
+pub(crate) fn live_preview_available() -> bool {
+    saved_provider() == Some(SpeechProvider::Local)
+        && crate::local_models::selected_model_engine()
+            == Some(crate::local_models::ModelEngine::Parakeet)
+}
+
+/// Transcribe recent audio for the live preview. `None` means there is
+/// nothing worth showing yet.
+pub(crate) fn transcribe_live_preview(samples: &[f32]) -> Result<Option<String>, String> {
+    let speech = crate::transcript_guard::trim_silence(samples);
+    if speech.is_empty() {
+        return Ok(None);
+    }
+    // The lease fences model removal for the duration of the pass.
+    let selected = crate::local_models::snapshot_selected_model()?;
+    if selected.engine != crate::local_models::ModelEngine::Parakeet {
+        return Ok(None);
+    }
+    match crate::parakeet::transcribe(&selected.path, speech) {
+        Ok(text) => Ok(guard_transcript(&text).ok()),
+        // A pass over a partial word or silence can legitimately be empty.
+        Err(_) => Ok(None),
+    }
+}
+
 /// Load the selected local model ahead of time, so the first dictation after
 /// launch or after a model change does not pay the load cost on release.
 /// Best effort: any failure is reported later by the real transcription.

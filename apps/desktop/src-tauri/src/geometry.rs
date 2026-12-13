@@ -96,6 +96,16 @@ const fn recording_warning_hud_height(camera_height: u32) -> u32 {
     recording_hud_height(camera_height).saturating_add(84)
 }
 
+/// Room below the notch for about three lines of live words.
+const LIVE_TEXT_HEIGHT: u32 = 92;
+
+/// Live words while recording, and the rearrange on release, share one
+/// footprint so the notch does not jump between the two.
+#[must_use]
+const fn live_hud_height(camera_height: u32) -> u32 {
+    recording_hud_height(camera_height).saturating_add(LIVE_TEXT_HEIGHT)
+}
+
 #[must_use]
 fn recording_warning_hud_origin_y(screen_bottom: f64, camera_height: u32) -> f64 {
     screen_bottom - f64::from(recording_hud_height(camera_height))
@@ -257,7 +267,12 @@ pub fn position_hud(
     let (camera_width, camera_height) = camera_notch_size_for_screen(&screen)
         .unwrap_or((CAMERA_FALLBACK_WIDTH, CAMERA_FALLBACK_HEIGHT));
     let recording = matches!(phase, "recording" | "recording-warning" | "processing");
-    let (width, height) = if phase == "recording-warning" {
+    let (width, height) = if matches!(phase, "recording-live" | "settle") {
+        (
+            f64::from(recording_hud_width(camera_width)),
+            f64::from(live_hud_height(camera_height)),
+        )
+    } else if phase == "recording-warning" {
         (
             f64::from(recording_hud_width(camera_width)),
             f64::from(recording_warning_hud_height(camera_height)),
@@ -304,9 +319,9 @@ pub fn position_hud(
 #[cfg(test)]
 mod tests {
     use super::{
-        notch_geometry_from_auxiliary_areas, recording_hud_height, recording_hud_width,
-        recording_warning_hud_height, recording_warning_hud_origin_y, CAMERA_FALLBACK_HEIGHT,
-        CAMERA_FALLBACK_WIDTH, RECORDING_FLANK_WIDTH, RECORDING_HUD_HEIGHT,
+        live_hud_height, notch_geometry_from_auxiliary_areas, recording_hud_height,
+        recording_hud_width, recording_warning_hud_height, recording_warning_hud_origin_y,
+        CAMERA_FALLBACK_HEIGHT, CAMERA_FALLBACK_WIDTH, RECORDING_FLANK_WIDTH, RECORDING_HUD_HEIGHT,
     };
 
     #[test]
@@ -342,6 +357,13 @@ mod tests {
             RECORDING_HUD_HEIGHT
         );
         assert_eq!(CAMERA_FALLBACK_HEIGHT, 34);
+    }
+
+    #[test]
+    fn live_words_footprint_keeps_recording_width_and_adds_text_room() {
+        assert_eq!(live_hud_height(CAMERA_FALLBACK_HEIGHT), 138);
+        assert!(live_hud_height(CAMERA_FALLBACK_HEIGHT) > RECORDING_HUD_HEIGHT);
+        assert_eq!(live_hud_height(60), 152);
     }
 
     #[test]

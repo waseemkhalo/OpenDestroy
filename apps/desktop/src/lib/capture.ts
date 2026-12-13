@@ -12,6 +12,9 @@ export function bytesBase64(bytes: Uint8Array): string {
 
 /** Global dictation must not wait for a background WebView to grant capture.
  * Native audio is owned by the same key-down session as the eventual paste. */
+/** How often the live preview re-reads the recording. One pass runs at a time. */
+export const LIVE_PREVIEW_INTERVAL_MS=450;
+export type LiveTranscript={text:string;truncated:boolean};
 export class NativeCapture {
  private owner=captureAccount();
  private cancelled=false;
@@ -25,7 +28,17 @@ export class NativeCapture {
  private active=true;
  private quietSince=Date.now();
  private quietWarned=false;
- constructor(private sessionId:string,private meter:(v:number)=>void,private timeout:()=>void,private onError:(message:string)=>void=()=>{},private onWarning:(message:string|null,kind:'quiet'|'limit')=>void=()=>{}){}
+ private liveTimer:ReturnType<typeof setTimeout>|undefined;
+ constructor(private sessionId:string,private meter:(v:number)=>void,private timeout:()=>void,private onError:(message:string)=>void=()=>{},private onWarning:(message:string|null,kind:'quiet'|'limit')=>void=()=>{},private onLive:(live:LiveTranscript)=>void=()=>{}){}
+ /** Words so far, from the on-device model. Display-only: the inserted text
+  * always comes from the full transcription on release. */
+ private scheduleLive(){
+  clearTimeout(this.liveTimer);
+  if(!this.active||this.cancelled)return;
+  this.liveTimer=setTimeout(()=>{void invoke<LiveTranscript|null>('native_live_transcript',{sessionId:this.sessionId})
+   .then(live=>{if(live&&this.active&&!this.cancelled)this.onLive(live);})
+   .catch(()=>{}).finally(()=>this.scheduleLive());},LIVE_PREVIEW_INTERVAL_MS);
+ }
  start(mic:string|null){
   this.startPromise=this.startInner(mic);
   return this.startPromise;
@@ -55,11 +68,12 @@ export class NativeCapture {
     if(message&&this.active){this.cancel();this.onError(message);}
    }).catch(()=>{}).finally(()=>{this.healthPolling=false;});
   },250);
+  this.scheduleLive();
   this.warningTimer=setTimeout(()=>this.onWarning('About 15 seconds left. Release your shortcut to finish dictation.','limit'),105000);
   // Finish before the native hard deadline, which is independent of WebView timers.
   this.limitTimer=setTimeout(this.timeout,119000);
  }
- private release(){clearInterval(this.levelTimer);this.levelTimer=undefined;clearInterval(this.healthTimer);this.healthTimer=undefined;clearTimeout(this.warningTimer);clearTimeout(this.limitTimer);this.meter(0);}
+ private release(){clearTimeout(this.liveTimer);this.liveTimer=undefined;clearInterval(this.levelTimer);this.levelTimer=undefined;clearInterval(this.healthTimer);this.healthTimer=undefined;clearTimeout(this.warningTimer);clearTimeout(this.limitTimer);this.meter(0);}
  async finish(){
   this.active=false;
   await this.startPromise;

@@ -256,6 +256,16 @@ mod platform {
             }
             Ok(recording)
         }
+        /// Copy at most the last `max_bytes` of PCM captured so far, and
+        /// the total captured byte count. Recording continues unaffected.
+        pub fn pcm_tail(&self, max_bytes: usize) -> (Vec<u8>, usize) {
+            let Some(samples) = self.samples.as_ref() else {
+                return (Vec::new(), 0);
+            };
+            let pcm = lock(&samples.pcm);
+            let start = pcm.len().saturating_sub(max_bytes) & !1;
+            (pcm[start..].to_vec(), pcm.len())
+        }
         pub fn level(&self) -> f32 {
             self.samples
                 .as_ref()
@@ -341,6 +351,9 @@ mod platform {
         pub fn health_error(&self) -> Option<&'static str> {
             None
         }
+        pub fn pcm_tail(&self, _: usize) -> (Vec<u8>, usize) {
+            (Vec::new(), 0)
+        }
     }
 }
 #[derive(Default)]
@@ -357,6 +370,104 @@ impl NativeAudio {
             .map(str::to_owned)
     }
 }
+/// Live preview re-reads at most this much recent audio (20 s), so each
+/// preview pass stays bounded however long the recording runs.
+const LIVE_WINDOW_BYTES: usize = SAMPLE_RATE as usize * 2 * 20;
+/// No preview until there is half a second of audio to read.
+const LIVE_MIN_BYTES: usize = SAMPLE_RATE as usize;
+
+fn pcm_to_f32(pcm: &[u8]) -> Vec<f32> {
+    pcm.chunks_exact(2)
+        .map(|bytes| f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32768.0)
+        .collect()
+}
+
+impl NativeAudio {
+    /// Recent in-memory samples of the given session's active recording, and
+    /// whether earlier audio was left out of the window.
+    fn live_samples(&self, id: &str) -> Option<(Vec<f32>, bool)> {
+        let current = lock(&self.recording);
+        let recording = current.as_ref().filter(|recording| recording.id == id)?;
+        let (pcm, total) = recording.pcm_tail(LIVE_WINDOW_BYTES);
+        drop(current);
+        (pcm.len() >= LIVE_MIN_BYTES).then(|| (pcm_to_f32(&pcm), total > pcm.len()))
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveTranscript {
+    text: String,
+    /// Earlier speech is outside the preview window; the final transcript
+    /// still covers the whole recording.
+    truncated: bool,
+}
+
+static LIVE_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+struct LiveBusy;
+impl LiveBusy {
+    fn acquire() -> Option<Self> {
+        LIVE_BUSY
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_ok()
+            .then_some(Self)
+    }
+}
+impl Drop for LiveBusy {
+    fn drop(&mut self) {
+        LIVE_BUSY.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Preview the words spoken so far in the active recording.
+///
+/// On-device only: a cloud provider would be billed for every preview pass,
+/// so it returns `None` there, as it does whenever no preview is available
+/// (no recent speech, another pass still running, or an inactive session).
+/// The preview is display-only and transient; the inserted text always comes
+/// from the full transcription made on release.
+#[tauri::command]
+pub async fn native_live_transcript(
+    app: tauri::AppHandle,
+    session_id: String,
+) -> Result<Option<LiveTranscript>, String> {
+    if !crate::public_setup::live_preview_available() {
+        return Ok(None);
+    }
+    let Some(busy) = LiveBusy::acquire() else {
+        return Ok(None);
+    };
+    if !app
+        .state::<crate::dictation::DictationSession>()
+        .is_active(&session_id)
+    {
+        return Ok(None);
+    }
+    let Some((samples, truncated)) = app.state::<NativeAudio>().live_samples(&session_id) else {
+        return Ok(None);
+    };
+    let text = tauri::async_runtime::spawn_blocking(move || {
+        let _busy = busy;
+        crate::public_setup::transcribe_live_preview(&samples)
+    })
+    .await
+    .map_err(|_| "Live preview failed")??;
+    // The session may have ended while the preview ran; drop its words.
+    if !app
+        .state::<crate::dictation::DictationSession>()
+        .is_active(&session_id)
+    {
+        return Ok(None);
+    }
+    Ok(text.map(|text| LiveTranscript { text, truncated }))
+}
+
 impl NativeAudio {
     fn expire(&self, lease: &str) {
         let mut current = lock(&self.recording);
@@ -508,6 +619,24 @@ pub fn native_audio_health(audio: State<'_, NativeAudio>, session_id: String) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn live_pcm_converts_little_endian_samples() {
+        assert_eq!(pcm_to_f32(&[0, 0, 0, 64, 0, 192, 1]), vec![0.0, 0.5, -0.5]);
+    }
+    #[test]
+    fn live_preview_is_bounded_and_needs_enough_audio() {
+        assert_eq!(LIVE_WINDOW_BYTES, 640_000);
+        assert!(LIVE_MIN_BYTES < LIVE_WINDOW_BYTES);
+        let audio = NativeAudio::default();
+        assert!(audio.live_samples("missing").is_none());
+    }
+    #[test]
+    fn live_preview_allows_one_pass_at_a_time() {
+        let first = LiveBusy::acquire().expect("first pass");
+        assert!(LiveBusy::acquire().is_none());
+        drop(first);
+        assert!(LiveBusy::acquire().is_some());
+    }
     #[test]
     fn wave_header_and_samples_are_correct() {
         let result = wav(&[1, 0, 255, 127]).unwrap();

@@ -11,9 +11,13 @@ export type HudSnapshot = {
   emoji: DictationEmojiChoice[]; media: DictationMediaResult[]; links: {name: string; url: string}[];
   leading: string; query: string; kind: DictationMediaKind; page: number; busy: boolean; mediaOpen: boolean;
   mediaFavoritesEnabled?: boolean;
+  /** Words recognized so far while recording (on-device preview only). */
+  live: string; liveTruncated: boolean;
+  /** Raw words rearranging into the inserted text, shown briefly on release. */
+  settle: {from: string; to: string} | null;
 };
 export function initialHud(): HudSnapshot {
-  return {revision: 0, visible: false, phase: 'idle', camera: {width: 200, height: 34}, target: null, message: '', error: '', needsAccessibility: false, recovery: false, voiceReady: false, emoji: [], media: [], links: [], leading: '', query: '', kind: 'gif', page: 0, busy: false, mediaOpen: false, mediaFavoritesEnabled: true};
+  return {revision: 0, visible: false, phase: 'idle', camera: {width: 200, height: 34}, target: null, message: '', error: '', needsAccessibility: false, recovery: false, voiceReady: false, emoji: [], media: [], links: [], leading: '', query: '', kind: 'gif', page: 0, busy: false, mediaOpen: false, mediaFavoritesEnabled: true, live: '', liveTruncated: false, settle: null};
 }
 export function sanitizeHudSnapshot(snapshot: HudSnapshot): HudSnapshot {
   return snapshot.visible ? snapshot : {...initialHud(), revision: snapshot.revision};

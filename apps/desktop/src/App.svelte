@@ -4,6 +4,7 @@
  import {cubicOut} from 'svelte/easing';
  function panelMotion(node:Element){return fly(node,{x:node.getBoundingClientRect().width,duration:window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:360,easing:cubicOut});}
  import {initialHud,sanitizeHudSnapshot,runOwnedHudAction,currentHudAction,deliveryHudFeedback,type HudAction} from './lib/notch/hud';
+ import {hasRearrangement} from './lib/notch/liveWords';
  const native=typeof window!=='undefined'&&'__TAURI_INTERNALS__' in window;
  import {check} from '@tauri-apps/plugin-updater';
  import {createUpdater,type UpdateState} from './lib/updater';
@@ -47,6 +48,10 @@
  }
  let camera=$state({width:210,height:34});
  let user=$state<string|null>(null),url=$state('http://127.0.0.1:8787'),token=$state(''),error=$state(''),message=$state('Choose a speech provider to begin.'),expanded=$state(true),tab=$state<'dictation'|'connection'>('connection');
+ // Live words while recording (on-device preview), and the rearrange into the
+ // inserted text on release. Transient: cleared with the session.
+ let live=$state(''),liveTruncated=$state(false),liveSeen=false,settle=$state<{from:string;to:string}|null>(null);
+ function clearLive(){live='';liveTruncated=false;liveSeen=false;settle=null;}
  let phase=$state<'idle'|'recording'|'processing'|'picker'>('idle'),target=$state<Target|null>(null),needsAccessibility=$state(false),level=$state(0),shortcut=$state('CommandOrControl+Backquote'),mic=$state(localStorage.getItem('destroy.microphone')||''),devices=$state<MediaDeviceInfo[]>([]),permissions=$state({microphone:false,accessibility:false});
  let connectedServer=$state(''),connectionRevision=0,connectionAction=0,appDisposed=false;
  const scope=$derived(user?connectedServer+"|"+user:null);
@@ -99,7 +104,7 @@
  function resetMedia(){mediaRequest++;mediaPool=[];mediaOffset=0;mediaEnded=false;mediaInitialized=false;page=0;media=[];}
  function clearPicker(){resetMedia();emoji=[];media=[];links=[];leading='';query='';page=0;mediaOpen=false;driveSearch=false;}
  async function panel(open:boolean,focus=true){if(native)await invoke('show_panel',{expanded:open,focus});}
- async function cancel(){hudVisible=false;clipboardCopied=false;error='';message='';microphoneQuietWarning='';microphoneLimitWarning='';needsAccessibility=false;clearRecovery();++generation;capture?.cancel();capture=null;const id=session;session=null;phase='idle';voiceReady=false;busy=false;clearPicker();if(id)await invoke('destroy_dictation_cancel',{sessionId:id}).catch(()=>{});}
+ async function cancel(){clearLive();hudVisible=false;clipboardCopied=false;error='';message='';microphoneQuietWarning='';microphoneLimitWarning='';needsAccessibility=false;clearRecovery();++generation;capture?.cancel();capture=null;const id=session;session=null;phase='idle';voiceReady=false;busy=false;clearPicker();if(id)await invoke('destroy_dictation_cancel',{sessionId:id}).catch(()=>{});}
  function stopMicTest(){++micTestGeneration;clearTimeout(micTestTimer);micTestTimer=undefined;micTestSource?.disconnect();micTestSource=null;micTestStream?.getTracks().forEach(track=>track.stop());micTestStream=null;void micTestContext?.close().catch(()=>{});micTestContext=null;micTesting=false;micTestLevel=0;}
  async function testMicrophone(){
   if(updateBusy)return;
@@ -118,11 +123,11 @@
  let hudVisible=$state(false),clipboardCopied=$state(false),hudFailure=$state(''),hudRevision=Date.now(),currentHud=initialHud();
  $effect(()=>{
   if(!hudVisible||phase!=='idle')return;
-  const timer=setTimeout(()=>hudVisible=false,recovery||needsAccessibility||error?30000:clipboardCopied?12000:4500);
+  const timer=setTimeout(()=>{hudVisible=false;settle=null;},settle?(hasRearrangement(settle.from,settle.to)?1900:1100):recovery||needsAccessibility||error?30000:clipboardCopied?12000:4500);
   return()=>clearTimeout(timer);
  });
  $effect(()=>{
-  currentHud=sanitizeHudSnapshot({revision:++hudRevision,visible:hudVisible,phase,camera,target,message:phase==='recording'&&recordingWarning?recordingWarning:message,error,needsAccessibility,clipboardCopied,recovery:!!recovery,voiceReady,emoji,media,links,leading,query,kind,page,busy,mediaOpen,mediaFavoritesEnabled:!giphyDirect});
+  currentHud=sanitizeHudSnapshot({revision:++hudRevision,visible:hudVisible,phase,camera,target,message:phase==='recording'&&recordingWarning?recordingWarning:message,error,needsAccessibility,clipboardCopied,recovery:!!recovery,voiceReady,emoji,media,links,leading,query,kind,page,busy,mediaOpen,mediaFavoritesEnabled:!giphyDirect,live,liveTruncated,settle});
   if(native)void invoke('update_hud',{snapshot:currentHud}).catch(e=>{hudFailure=String(e);void panel(true,false);});
  });
  async function hudAction(action:HudAction){
@@ -250,13 +255,13 @@
  if(phase==='recording'||phase==='processing')return;
  stopMicTest();
  if(!user){await invoke('destroy_dictation_cancel',{sessionId:value.sessionId});message='Connect your backend in Settings first.';hudVisible=true;return;}
- clearRecovery();clipboardCopied=false;message='';const gen=++generation;session=value.sessionId;target=value.target;needsAccessibility=value.needsAccessibility;error='';phase='recording';startedAt=Date.now();
- hudFailure='';microphoneQuietWarning='';microphoneLimitWarning='';hudVisible=true;const current=new NativeCapture(value.sessionId,v=>{if(gen===generation)level=v;},()=>{void stop()},text=>{if(gen!==generation)return;void invoke('destroy_dictation_cancel',{sessionId:value.sessionId}).catch(()=>{});capture=null;session=null;phase='idle';voiceReady=false;error=text;hudVisible=true;},(text,kind)=>{if(gen!==generation)return;if(kind==='quiet')microphoneQuietWarning=text||'';else if(text)microphoneLimitWarning=text;});capture=current;
+ clearRecovery();clearLive();clipboardCopied=false;message='';const gen=++generation;session=value.sessionId;target=value.target;needsAccessibility=value.needsAccessibility;error='';phase='recording';startedAt=Date.now();
+ hudFailure='';microphoneQuietWarning='';microphoneLimitWarning='';hudVisible=true;const current=new NativeCapture(value.sessionId,v=>{if(gen===generation)level=v;},()=>{void stop()},text=>{if(gen!==generation)return;void invoke('destroy_dictation_cancel',{sessionId:value.sessionId}).catch(()=>{});capture=null;session=null;phase='idle';voiceReady=false;error=text;hudVisible=true;},(text,kind)=>{if(gen!==generation)return;if(kind==='quiet')microphoneQuietWarning=text||'';else if(text)microphoneLimitWarning=text;},preview=>{if(gen!==generation||phase!=='recording')return;live=preview.text;liveTruncated=preview.truncated;liveSeen=true;});capture=current;
  try{await current.start(mic||null);if(gen!==generation)current.cancel();}catch(e){if(gen!==generation)return;current.cancel();const cancelled=cancel();const cancellationGeneration=generation;await cancelled;if(appDisposed||generation!==cancellationGeneration)return;fail(e);hudVisible=true;}
  }
  async function stop(){
  if(phase!=='recording'||!capture)return;const current=capture,gen=generation,id=session;phase='processing';const note=voiceReady;let recognized='';
- try{const result=await current.finish();if(gen!==generation||!id)return;capture=null;const text=result.text.trim();if(isNoSpeechTranscript(text))throw new Error('No speech was recognized. Check the microphone and try again.');recognized=text;
+ try{const result=await current.finish();if(gen!==generation||!id)return;capture=null;const text=result.text.trim();if(isNoSpeechTranscript(text))throw new Error('No speech was recognized. Check the microphone and try again.');recognized=text;if(liveSeen){live=text;liveTruncated=false;}
  if(note){voiceReady=false;const audioBase64=bytesBase64(new Uint8Array(await result.blob.arrayBuffer()));if(gen!==generation)return;const delivery=await invoke<any>('destroy_dictation_deliver_voice_note',{sessionId:id,audioBase64,contentType:result.blob.type,transcript:text});if(gen!==generation)return;done(delivery,text);return;}
  if(emoji.length||mediaOpen||links.length){phase='picker';const choice=parseDictationMediaVoiceChoice(text);if(choice?.type==='cancel'){await cancel();return;}if(choice?.type==='kind'&&mediaOpen){await changeKind(choice.kind);return;}if(choice?.type==='rotate'){await rotate();return;}if(choice?.type==='select'){await choose(choice.index);return;}throw new Error('Say one, two, three, more, or cancel.');}
  if(isVoiceNoteCommand(text)){voiceReady=true;phase='picker';message='Voice note ready. Hold again to record the note.';return;}
@@ -271,10 +276,12 @@
  const drive=extractDictationDriveIntent(text);if(drive){if(!native)throw new Error('Drive search is available in the native app only.');leading=drive.messageText;query=drive.query;const result=await searchGoogleDriveLinks(query);if(gen!==generation)return;links=result;driveSearch=true;phase='picker';message='Choose a Drive link. Sharing permissions stay unchanged.';if(!links.length)throw new Error('No Drive file matched that request.');return;}
  const file=extractDictationAttachmentIntent(text);if(file){driveSearch=false;leading=file.messageText;query=file.query;const result=await api<{results:Link[]}>('POST','/v1/links/search',{query});if(gen!==generation)return;links=result.results;phase='picker';message='Choose a saved link. Recipient access is unchanged.';if(!links.length)throw new Error('No saved link matched. Add a named HTTPS link in Connection settings.');return;}
  const rewrite=extractTerminalRewriteCommand(text);await compose(rewrite??text,rewrite!==null?'rewrite':'dictate');
- }catch(e){if(gen===generation){current.cancel();phase=(emoji.length||mediaOpen||links.length)?'picker':'idle';if(phase==='idle'){await invoke('destroy_dictation_cancel',{sessionId:id}).catch(()=>{});if(gen!==generation)return;session=null;voiceReady=false;if(recognized&&!note)retainRecovery(recognized);}fail(e)}}
+ }catch(e){if(gen===generation){current.cancel();clearLive();phase=(emoji.length||mediaOpen||links.length)?'picker':'idle';if(phase==='idle'){await invoke('destroy_dictation_cancel',{sessionId:id}).catch(()=>{});if(gen!==generation)return;session=null;voiceReady=false;if(recognized&&!note)retainRecovery(recognized);}fail(e)}}
  }
- async function compose(text:string,operation:'dictate'|'rewrite'|'edit_selected'|'correct_previous',selectedText:string|null=null,previousText:string|null=null){const gen=generation,id=session;if(!id)return;if(speech.provider!=='backend'&&operation!=='dictate')throw new Error('Local speech currently supports direct dictation only; rewriting selected text is unavailable.');const result=await transformDictation({text,appKind:target?.appKind||'generic',operation,selectedText,previousText});if(gen!==generation)return;const command=operation==='correct_previous'?'destroy_dictation_replace_last':'destroy_dictation_deliver';const delivery=await invoke<any>(command,{sessionId:id,text:result.text});if(gen!==generation)return;if(delivery===false)throw new Error('The recent field changed; correction was not inserted.');done(typeof delivery==='boolean'?{delivery:'inline'}:delivery,result.text);}
- function done(delivery:any,text:string){const feedback=deliveryHudFeedback(delivery,target?.appName);message=feedback.message;needsAccessibility=feedback.needsAccessibility;clipboardCopied=feedback.clipboardCopied;error='';clearRecovery();phase='idle';session=null;voiceReady=false;busy=false;clearPicker();hudVisible=feedback.visible;recordDictation({teamId:scope,text,elapsedMs:Date.now()-startedAt});}
+ async function compose(text:string,operation:'dictate'|'rewrite'|'edit_selected'|'correct_previous',selectedText:string|null=null,previousText:string|null=null){const gen=generation,id=session;if(!id)return;if(speech.provider!=='backend'&&operation!=='dictate')throw new Error('Local speech currently supports direct dictation only; rewriting selected text is unavailable.');const result=await transformDictation({text,appKind:target?.appKind||'generic',operation,selectedText,previousText});if(gen!==generation)return;const command=operation==='correct_previous'?'destroy_dictation_replace_last':'destroy_dictation_deliver';const delivery=await invoke<any>(command,{sessionId:id,text:result.text});if(gen!==generation)return;if(delivery===false)throw new Error('The recent field changed; correction was not inserted.');done(typeof delivery==='boolean'?{delivery:'inline'}:delivery,result.text,operation==='dictate'||operation==='rewrite'?text:'');}
+ function done(delivery:any,text:string,spoken=''){const feedback=deliveryHudFeedback(delivery,target?.appName);
+ // Text is already inserted; the rearrange plays afterwards and never delays it.
+ const rearrange=!feedback.visible&&liveSeen&&spoken.trim()&&text.trim()?{from:spoken,to:text}:null;live='';liveTruncated=false;liveSeen=false;settle=rearrange;message=feedback.message;needsAccessibility=feedback.needsAccessibility;clipboardCopied=feedback.clipboardCopied;error='';clearRecovery();phase='idle';session=null;voiceReady=false;busy=false;clearPicker();hudVisible=feedback.visible||!!rearrange;recordDictation({teamId:scope,text,elapsedMs:Date.now()-startedAt});}
  async function searchMedia(){
  const gen=generation,request=++mediaRequest,wanted=(page+1)*3;busy=true;error='';
  const current=()=>gen===generation&&request===mediaRequest;

@@ -82,6 +82,29 @@ pub fn hud_action(
         .map_err(|_| "Cannot send HUD action".into())
 }
 
+fn non_empty(snapshot: &Snapshot, key: &str) -> bool {
+    match snapshot.content.get(key) {
+        Some(serde_json::Value::String(text)) => !text.trim().is_empty(),
+        Some(serde_json::Value::Object(map)) => !map.is_empty(),
+        _ => false,
+    }
+}
+
+/// The window footprint for a snapshot. A recording warning keeps priority
+/// over live words; the rearrange after release reuses the live footprint.
+fn layout_phase(snapshot: &Snapshot, has_recording_warning: bool) -> &str {
+    let recording = matches!(snapshot.phase.as_str(), "recording" | "processing");
+    if recording && has_recording_warning {
+        "recording-warning"
+    } else if recording && non_empty(snapshot, "live") {
+        "recording-live"
+    } else if snapshot.phase == "idle" && non_empty(snapshot, "settle") {
+        "settle"
+    } else {
+        snapshot.phase.as_str()
+    }
+}
+
 #[tauri::command]
 pub fn update_hud(
     app: tauri::AppHandle,
@@ -114,11 +137,7 @@ pub fn update_hud(
                     message.starts_with("No sound detected")
                         || message.starts_with("About 15 seconds left")
                 });
-        let layout_phase = if has_recording_warning {
-            "recording-warning"
-        } else {
-            snapshot.phase.as_str()
-        };
+        let layout_phase = layout_phase(&snapshot, has_recording_warning);
         let (width, height) = crate::geometry::position_hud(&window, layout_phase, !was_visible)?;
         snapshot.content.insert(
             "camera".into(),
@@ -177,6 +196,34 @@ mod tests {
                 "revision": 42, "visible": false, "phase": "idle"
             })
         );
+    }
+    fn snapshot(value: serde_json::Value) -> Snapshot {
+        serde_json::from_value(value).unwrap()
+    }
+    #[test]
+    fn live_words_and_rearrange_use_the_live_footprint() {
+        let live = snapshot(serde_json::json!({
+            "revision": 1, "visible": true, "phase": "recording", "live": "hello there"
+        }));
+        assert_eq!(layout_phase(&live, false), "recording-live");
+        assert_eq!(layout_phase(&live, true), "recording-warning");
+        let processing = snapshot(serde_json::json!({
+            "revision": 2, "visible": true, "phase": "processing", "live": "hello"
+        }));
+        assert_eq!(layout_phase(&processing, false), "recording-live");
+        let empty = snapshot(serde_json::json!({
+            "revision": 3, "visible": true, "phase": "recording", "live": "  ", "settle": null
+        }));
+        assert_eq!(layout_phase(&empty, false), "recording");
+        let settle = snapshot(serde_json::json!({
+            "revision": 4, "visible": true, "phase": "idle",
+            "settle": {"from": "um hello", "to": "Hello."}
+        }));
+        assert_eq!(layout_phase(&settle, false), "settle");
+        let notice = snapshot(serde_json::json!({
+            "revision": 5, "visible": true, "phase": "idle", "settle": null
+        }));
+        assert_eq!(layout_phase(&notice, false), "idle");
     }
     #[test]
     fn hud_cannot_call_account_capture_or_clipboard_commands() {

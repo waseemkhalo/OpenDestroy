@@ -13,6 +13,12 @@ Every transcription passes two engine-independent guards (`apps/desktop/src-taur
 
 Whisper also runs without conditioning each 30-second window on the previous window's text, and with non-speech tokens suppressed. The selected local model is loaded when recording starts and is reused between dictations, so the time after releasing the shortcut is spent on transcription only. These are source-level changes; their speed and accuracy on real hardware still need recording in VERIFICATION.md.
 
+## Live words preview
+
+With Parakeet selected, the recording notch shows the words recognized so far. About twice a second, the app re-transcribes at most the last 20 seconds of the in-memory recording; only one pass runs at a time, and a pass for a session that has ended is discarded. The preview is display-only: the inserted text always comes from the full transcription on release. After insertion, the notch briefly shows the raw words rearranging into the inserted text (removed words struck through, added words highlighted). The rearrange plays after the text is already inserted, so it never delays insertion.
+
+Whisper and cloud providers show no live words: Whisper is too slow to re-run several times a second, and a cloud provider would bill every preview pass.
+
 ## Reviewed Parakeet artifact
 
 The pinned export is [`istupakov/parakeet-tdt-0.6b-v3-onnx`](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) at commit `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`. Install these four files into a directory named `parakeet-tdt-0.6b-v3-int8`:

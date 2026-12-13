@@ -139,3 +139,35 @@ describe('separate dictation presentation', () => {
     expect(source+hud).not.toContain('#5b9dff');
   });
 });
+
+describe('live words in the notch', () => {
+  it('shows the words so far while recording', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'recording' as const, live: 'so this is what I said'}}}).body;
+    expect(body).toContain('Words so far');
+    expect(body).toContain('what');
+    expect(body).toMatch(/<section class="hud[^"]*\blive\b/);
+  });
+
+  it('marks earlier speech as hidden when the preview window is truncated', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'recording' as const, live: 'latest words', liveTruncated: true}}}).body;
+    expect(body).toContain('…');
+  });
+
+  it('gives a recording warning priority over live words', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'recording' as const, live: 'hidden words', message: 'No sound detected. Check your microphone.'}}}).body;
+    expect(body).toContain('No sound detected');
+    expect(body).not.toContain('Words so far');
+  });
+
+  it('starts the rearrange from the raw words with removals marked', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'idle' as const, settle: {from: 'um hello there', to: 'Hello there.'}}}}).body;
+    expect(body).toContain('aria-label="Hello there."');
+    expect(body).toMatch(/class="word removed[^"]*"[^>]*>um</);
+    expect(body).not.toContain('Dictation didn’t finish');
+  });
+
+  it('shows no live words for an idle notice', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, message: 'Saved.'}}}).body;
+    expect(body).not.toContain('Words so far');
+  });
+});

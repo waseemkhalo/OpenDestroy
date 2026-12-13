@@ -6,9 +6,9 @@ These statuses describe source implementation, not a shipped product. Automated 
 |---|---|---|
 | Hold/release shortcut | Configurable system-wide recording | Real keyboard/microphone acceptance pending |
 | First-run setup | Select local speech, native BYOK speech, existing backend, permissions and optional integrations | Native onboarding/build acceptance pending |
-| Recording HUD | Separate waveform, destination icon, cancellation state | Real notch/multiple-display checks pending |
+| Recording HUD | Separate waveform, destination icon, cancellation state; live words while recording and a rearrange into the inserted text on release (on-device Parakeet only) | Real notch/multiple-display checks pending; live-word speed and animation not yet checked on hardware |
 | Input device | Native in-memory macOS capture for global dictation using System default | Pinned WebKit device IDs are rejected with a recovery instruction; native device selection and hardware acceptance pending |
-| Streaming/fallback | Global dictation uses native PCM capture and batch transcription; WebKit streaming helper remains available separately | Native live streaming is not wired; real provider verification pending |
+| Streaming/fallback | Global dictation uses native PCM capture and batch transcription; on-device Parakeet re-reads the last 20 s of the recording about twice a second for a display-only preview; WebKit streaming helper remains available separately | Inserted text still comes from one batch pass on release; no live preview for Whisper or cloud providers; real provider verification pending |
 | Native speech | Local checksum-checked model or selected OpenAI/Gemini provider path | Model download/load, speech quality and provider checks pending |
 | Direct insertion | Original editable field, secure/self/read-only exclusions | Editor acceptance matrix pending |
 | Clipboard | Explained fallback; preserve later clipboard changes | Real editor/pasteboard matrix pending |
