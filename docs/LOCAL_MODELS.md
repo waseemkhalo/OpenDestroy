@@ -2,6 +2,17 @@
 
 The public desktop app's local provider uses NVIDIA Parakeet TDT 0.6B v3 through the Rust `transcribe-rs` ONNX engine. The model is loaded in-process from an installed directory; the inference path does not install Python, start a sidecar, or fetch model/runtime files.
 
+## Default model and transcription guards
+
+Parakeet is the default local model on Apple Silicon. Intel Macs default to Whisper Base (English), because Parakeet is unsupported there. An Apple Silicon install that has never saved a model choice and already has Whisper Base downloaded, but not Parakeet, keeps Whisper Base, so updating does not leave it without a usable model.
+
+Every transcription passes two engine-independent guards (`apps/desktop/src-tauri/src/transcript_guard.rs`):
+
+- Leading and trailing silence is trimmed before local inference, with 300 ms of padding kept on each side. A recording with no input at all is reported as "no speech" instead of being sent to the model.
+- Runaway repetition loops are collapsed to one copy: a single word repeated four or more times in a row, or a 2–4 word phrase repeated three or more times. Ordinary emphasis such as "no no no" is kept.
+
+Whisper also runs without conditioning each 30-second window on the previous window's text, and with non-speech tokens suppressed. The selected local model is loaded when recording starts and is reused between dictations, so the time after releasing the shortcut is spent on transcription only. These are source-level changes; their speed and accuracy on real hardware still need recording in VERIFICATION.md.
+
 ## Reviewed Parakeet artifact
 
 The pinned export is [`istupakov/parakeet-tdt-0.6b-v3-onnx`](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) at commit `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`. Install these four files into a directory named `parakeet-tdt-0.6b-v3-int8`:

@@ -88,6 +88,7 @@
     "apps/desktop/src-tauri/src/permissions.rs",
     "apps/desktop/src-tauri/src/public_setup.rs",
     "apps/desktop/src-tauri/src/reset_setup.rs",
+    "apps/desktop/src-tauri/src/transcript_guard.rs",
     "apps/desktop/src-tauri/tauri.conf.json",
     "apps/desktop/src-tauri/tauri.dev.conf.json",
     "apps/desktop/src/App.svelte",

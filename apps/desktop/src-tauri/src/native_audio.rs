@@ -424,6 +424,8 @@ pub fn native_audio_start(
         }
         *starting = Some(session_id.clone());
     }
+    // Load the local model while the user is still speaking.
+    crate::public_setup::prewarm_local_speech();
     let started = platform::Recording::start(session_id.clone());
     {
         let mut starting = lock(&audio.starting);

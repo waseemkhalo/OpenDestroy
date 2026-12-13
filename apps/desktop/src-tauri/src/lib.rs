@@ -20,6 +20,7 @@ mod parakeet;
 mod permissions;
 mod public_setup;
 mod reset_setup;
+mod transcript_guard;
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};

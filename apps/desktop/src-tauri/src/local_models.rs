@@ -11,7 +11,12 @@ use std::{
     },
 };
 
-const DEFAULT_MODEL_ID: &str = "whisper-base-en";
+/// Default on Apple Silicon: Parakeet is faster and more accurate than the
+/// small Whisper models, and does not fall into Whisper's repetition loops.
+const PARAKEET_MODEL_ID: &str = "parakeet-tdt-0.6b-v3";
+/// Default where Parakeet is unsupported (Intel), and the legacy default kept
+/// for installs that already downloaded it without saving a selection.
+const LEGACY_DEFAULT_MODEL_ID: &str = "whisper-base-en";
 const MODEL_ROOT_NAME: &str = "models";
 const DOWNLOAD_HEADROOM: u64 = 64 * 1024 * 1024;
 const MAX_ARTIFACT_BYTES: u64 = 700 * 1024 * 1024;
@@ -262,7 +267,34 @@ fn selected_model_id_unchecked() -> String {
         .ok()
         .and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok())
         .and_then(|id| find_model(&id).map(|_| id))
-        .unwrap_or_else(|| DEFAULT_MODEL_ID.to_owned())
+        .unwrap_or_else(|| default_model_id().to_owned())
+}
+
+/// The model used when the user has never saved a selection.
+///
+/// Downloads do not save a selection, so an existing install may rely on the
+/// legacy Whisper default being implied. Keep that install working rather than
+/// switching it to a Parakeet model that is not on disk.
+fn default_model_id() -> &'static str {
+    default_model_id_for(
+        std::env::consts::ARCH,
+        find_model(LEGACY_DEFAULT_MODEL_ID).is_some_and(installed_unlocked),
+        find_model(PARAKEET_MODEL_ID).is_some_and(installed_unlocked),
+    )
+}
+
+fn default_model_id_for(
+    architecture: &str,
+    legacy_installed: bool,
+    parakeet_installed: bool,
+) -> &'static str {
+    if !engine_supported_on_arch(ModelEngine::Parakeet, architecture)
+        || (legacy_installed && !parakeet_installed)
+    {
+        LEGACY_DEFAULT_MODEL_ID
+    } else {
+        PARAKEET_MODEL_ID
+    }
 }
 
 fn save_selected_model(id: &str) -> Result<(), String> {
@@ -650,6 +682,9 @@ pub(crate) fn remove_model(id: &str) -> Result<(), String> {
     if let Ok(mut cache) = loadable_cache().lock() {
         cache.remove(model.id);
     }
+    if model.engine == ModelEngine::Whisper {
+        crate::public_setup::unload_whisper();
+    }
     Ok(())
 }
 
@@ -694,6 +729,7 @@ pub(crate) fn remove_all_managed_models() -> Result<(), String> {
     if let Ok(mut cache) = loadable_cache().lock() {
         cache.clear();
     }
+    crate::public_setup::unload_whisper();
     Ok(())
 }
 
@@ -974,7 +1010,36 @@ mod tests {
         for id in ["../models", "whisper-base-en/../../x", "", "unknown"] {
             assert!(find_model(id).is_none());
         }
-        assert!(find_model(DEFAULT_MODEL_ID).is_some());
+        assert!(find_model(PARAKEET_MODEL_ID).is_some());
+        assert!(find_model(LEGACY_DEFAULT_MODEL_ID).is_some());
+    }
+
+    #[test]
+    fn parakeet_is_the_default_on_apple_silicon_only() {
+        assert_eq!(
+            default_model_id_for("aarch64", false, false),
+            PARAKEET_MODEL_ID
+        );
+        assert_eq!(
+            default_model_id_for("aarch64", true, true),
+            PARAKEET_MODEL_ID
+        );
+        assert_eq!(
+            default_model_id_for("x86_64", false, false),
+            LEGACY_DEFAULT_MODEL_ID
+        );
+        assert_eq!(
+            default_model_id_for("x86_64", true, true),
+            LEGACY_DEFAULT_MODEL_ID
+        );
+    }
+
+    #[test]
+    fn existing_whisper_only_installs_keep_working() {
+        assert_eq!(
+            default_model_id_for("aarch64", true, false),
+            LEGACY_DEFAULT_MODEL_ID
+        );
     }
 
     #[test]

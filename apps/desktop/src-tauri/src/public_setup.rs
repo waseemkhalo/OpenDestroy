@@ -971,21 +971,74 @@ async fn native_transcribe(
             // never re-resolved if the user changes selection meanwhile.
             let selected = crate::local_models::snapshot_selected_model()?;
             let samples = decode_audio(&bytes, mime)?;
-            let text = tokio::task::spawn_blocking(move || match selected.engine {
-                crate::local_models::ModelEngine::Whisper => {
-                    transcribe_whisper(&selected.id, &selected.path, &samples)
+            let text = tokio::task::spawn_blocking(move || {
+                // Trailing silence is where decoding loops start, and it is
+                // dead time the model would otherwise process after release.
+                let speech = crate::transcript_guard::trim_silence(&samples);
+                if speech.is_empty() {
+                    return Err(
+                        "No speech was detected. Check your microphone and try again.".to_owned(),
+                    );
                 }
-                crate::local_models::ModelEngine::Parakeet => {
-                    crate::parakeet::transcribe(&selected.path, &samples)
+                match selected.engine {
+                    crate::local_models::ModelEngine::Whisper => {
+                        transcribe_whisper(&selected.id, &selected.path, speech)
+                    }
+                    crate::local_models::ModelEngine::Parakeet => {
+                        crate::parakeet::transcribe(&selected.path, speech)
+                    }
                 }
             })
             .await
             .map_err(|_| "Local transcription failed")??;
-            Ok(serde_json::json!({"text":text,"path":"local"}))
+            Ok(serde_json::json!({"text":guard_transcript(&text)?,"path":"local"}))
         }
-        SpeechProvider::Openai => transcribe_openai(key, bytes, mime, extension).await,
-        SpeechProvider::Gemini => transcribe_gemini(key, encoded, mime).await,
+        SpeechProvider::Openai => {
+            guard_transcript_value(transcribe_openai(key, bytes, mime, extension).await?)
+        }
+        SpeechProvider::Gemini => {
+            guard_transcript_value(transcribe_gemini(key, encoded, mime).await?)
+        }
     }
+}
+
+/// Collapse runaway repetition loops in any engine's transcript.
+fn guard_transcript(text: &str) -> Result<String, String> {
+    let text = crate::transcript_guard::collapse_repetition_loops(text);
+    if text.trim().is_empty() {
+        return Err("Speech returned no transcription".into());
+    }
+    Ok(text)
+}
+
+fn guard_transcript_value(mut value: serde_json::Value) -> Result<serde_json::Value, String> {
+    let text = value["text"]
+        .as_str()
+        .ok_or("Speech returned no transcription")?;
+    value["text"] = serde_json::Value::String(guard_transcript(text)?);
+    Ok(value)
+}
+
+/// Load the selected local model ahead of time, so the first dictation after
+/// launch or after a model change does not pay the load cost on release.
+/// Best effort: any failure is reported later by the real transcription.
+pub(crate) fn prewarm_local_speech() {
+    if saved_provider() != Some(SpeechProvider::Local) {
+        return;
+    }
+    tauri::async_runtime::spawn_blocking(|| {
+        let Ok(selected) = crate::local_models::snapshot_selected_model() else {
+            return;
+        };
+        match selected.engine {
+            crate::local_models::ModelEngine::Whisper => {
+                let _ = whisper_context(&selected.path);
+            }
+            crate::local_models::ModelEngine::Parakeet => {
+                let _ = crate::parakeet::validate_model(&selected.path);
+            }
+        }
+    });
 }
 
 async fn transcribe_openai(
@@ -1074,15 +1127,57 @@ async fn bounded_json(response: reqwest::Response) -> Result<serde_json::Value, 
         .map_err(|_| "Speech provider returned an invalid response".into())
 }
 
+struct LoadedWhisper {
+    path: std::path::PathBuf,
+    context: std::sync::Arc<WhisperContext>,
+}
+
+static WHISPER: std::sync::OnceLock<std::sync::Mutex<Option<LoadedWhisper>>> =
+    std::sync::OnceLock::new();
+
+/// Load a Whisper model once and reuse it. Loading from disk dominated the
+/// time between releasing the shortcut and seeing text.
+fn whisper_context(model: &std::path::Path) -> Result<std::sync::Arc<WhisperContext>, String> {
+    let path = model
+        .canonicalize()
+        .map_err(|_| "Cannot resolve local speech model")?;
+    let mut slot = WHISPER
+        .get_or_init(|| std::sync::Mutex::new(None))
+        .lock()
+        .map_err(|_| "Local speech model is busy")?;
+    if let Some(loaded) = slot.as_ref().filter(|loaded| loaded.path == path) {
+        return Ok(loaded.context.clone());
+    }
+    // Drop a previously loaded model before loading another one.
+    *slot = None;
+    let mut context_params = WhisperContextParameters::default();
+    context_params.use_gpu(true);
+    let context = std::sync::Arc::new(
+        WhisperContext::new_with_params(&path, context_params)
+            .map_err(|_| "Cannot load local speech model")?,
+    );
+    *slot = Some(LoadedWhisper {
+        path,
+        context: context.clone(),
+    });
+    Ok(context)
+}
+
+/// Release a cached Whisper model, after its files are removed.
+pub(crate) fn unload_whisper() {
+    if let Some(slot) = WHISPER.get() {
+        if let Ok(mut slot) = slot.lock() {
+            *slot = None;
+        }
+    }
+}
+
 fn transcribe_whisper(
     model_id: &str,
     model: &std::path::Path,
     samples: &[f32],
 ) -> Result<String, String> {
-    let mut context_params = WhisperContextParameters::default();
-    context_params.use_gpu(true);
-    let context = WhisperContext::new_with_params(model, context_params)
-        .map_err(|_| "Cannot load local speech model")?;
+    let context = whisper_context(model)?;
     let mut state = context
         .create_state()
         .map_err(|_| "Cannot create local speech state")?;
@@ -1094,10 +1189,20 @@ fn transcribe_whisper(
         params.set_language(None);
         params.set_detect_language(true);
     }
+    // Do not condition each 30 s window on the previous window's text: a
+    // repetition loop in one window would otherwise seed the next.
+    params.set_no_context(true);
+    // Suppress non-speech tokens (music notes, bracketed sounds) that small
+    // models emit on noise.
+    params.set_suppress_nst(true);
     params.set_no_timestamps(true);
     params.set_print_progress(false);
     params.set_print_realtime(false);
-    params.set_n_threads(4);
+    params.set_n_threads(
+        std::thread::available_parallelism()
+            .map(|count| count.get().clamp(2, 8) as i32)
+            .unwrap_or(4),
+    );
     state
         .full(params, &samples)
         .map_err(|_| "Local transcription failed")?;
