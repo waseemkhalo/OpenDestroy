@@ -14,10 +14,12 @@ export type HudSnapshot = {
   /** Words recognized so far while recording (on-device preview only). */
   live: string; liveTruncated: boolean;
   /** Raw words rearranging into the inserted text, shown briefly on release. */
-  settle: {from: string; to: string} | null;
+  settle: {from: string; to: string; note?: string} | null;
+  /** What Destroy read on screen for this dictation, e.g. "Using Slack · 4 names". */
+  context: string;
 };
 export function initialHud(): HudSnapshot {
-  return {revision: 0, visible: false, phase: 'idle', camera: {width: 200, height: 34}, target: null, message: '', error: '', needsAccessibility: false, recovery: false, voiceReady: false, emoji: [], media: [], links: [], leading: '', query: '', kind: 'gif', page: 0, busy: false, mediaOpen: false, mediaFavoritesEnabled: true, live: '', liveTruncated: false, settle: null};
+  return {revision: 0, visible: false, phase: 'idle', camera: {width: 200, height: 34}, target: null, message: '', error: '', needsAccessibility: false, recovery: false, voiceReady: false, emoji: [], media: [], links: [], leading: '', query: '', kind: 'gif', page: 0, busy: false, mediaOpen: false, mediaFavoritesEnabled: true, live: '', liveTruncated: false, settle: null, context: ''};
 }
 export function sanitizeHudSnapshot(snapshot: HudSnapshot): HudSnapshot {
   return snapshot.visible ? snapshot : {...initialHud(), revision: snapshot.revision};

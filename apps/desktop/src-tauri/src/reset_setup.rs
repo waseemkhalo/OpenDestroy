@@ -89,6 +89,7 @@ pub(crate) fn public_reset_local_data(
                 label,
             )?;
         }
+        crate::screen_context::clear_setting();
         // Re-register the default in the running process after clearing the
         // old persisted shortcut, so reset takes effect without an app restart.
         crate::reset_shortcut(&app)

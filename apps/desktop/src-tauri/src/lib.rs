@@ -20,6 +20,7 @@ mod parakeet;
 mod permissions;
 mod public_setup;
 mod reset_setup;
+mod screen_context;
 mod transcript_guard;
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
@@ -241,6 +242,10 @@ pub fn run() {
                 native_audio::native_audio_level,
                 native_audio::native_audio_health,
                 native_audio::native_live_transcript,
+                dictation::destroy_dictation_context_summary,
+                dictation::destroy_dictation_apply_context,
+                screen_context::screen_context_enabled,
+                screen_context::set_screen_context_enabled,
                 public_setup::public_setup_status,
                 public_setup::public_configure_speech,
                 public_setup::public_download_model,

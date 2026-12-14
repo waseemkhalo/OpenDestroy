@@ -22,7 +22,7 @@ use crate::clipboard::{
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use futures_util::StreamExt;
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::focus::{
     frontmost_app_identity, probe_dictation_target, same_dictation_field, DictationFocusTarget,
@@ -31,6 +31,9 @@ use crate::focus::{
 /// Upper bound on how long delivery waits for the accessibility probe. The
 /// probe overlaps with speech, so this only guards a hung `osascript`.
 const PROBE_WAIT: Duration = Duration::from_millis(1_200);
+/// The on-screen read normally finishes while the user is still speaking;
+/// after release, wait at most this long for it before going without.
+const CONTEXT_WAIT: Duration = Duration::from_millis(400);
 const MAX_MEDIA_BYTES: usize = 8 * 1024 * 1024;
 const MAX_VOICE_NOTE_BYTES: usize = 6 * 1024 * 1024;
 const MAX_VOICE_NOTE_BASE64_BYTES: usize = 8 * 1024 * 1024 + 4;
@@ -215,6 +218,38 @@ impl TargetSlot {
     }
 }
 
+/// On-screen names and terms for one key hold, published by a background
+/// read started at key-down. `Some(None)` means no context is available.
+#[derive(Default)]
+struct ContextSlot {
+    resolved: Mutex<Option<Option<Arc<crate::screen_context::ScreenContext>>>>,
+    ready: Condvar,
+}
+
+impl ContextSlot {
+    fn publish(&self, context: Option<crate::screen_context::ScreenContext>) {
+        *lock(&self.resolved) = Some(context.map(Arc::new));
+        self.ready.notify_all();
+    }
+
+    fn wait(&self, timeout: Duration) -> Option<Arc<crate::screen_context::ScreenContext>> {
+        let deadline = Instant::now() + timeout;
+        let mut guard = lock(&self.resolved);
+        while guard.is_none() {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return None;
+            }
+            let (next, _) = self
+                .ready
+                .wait_timeout(guard, remaining)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            guard = next;
+        }
+        guard.clone().flatten()
+    }
+}
+
 /// State for the active key hold. Cleared on delivery or cancellation.
 pub struct DictationSession {
     active: Mutex<Option<ActiveDictation>>,
@@ -230,6 +265,9 @@ struct ActiveDictation {
     started: DictationFocusTarget,
     /// Accessibility target captured in the same shortcut callback as `started`.
     probe: Arc<TargetSlot>,
+    /// Names and terms read from the focused window. Memory-only; dropped
+    /// with the session.
+    context: Arc<ContextSlot>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -265,11 +303,25 @@ impl DictationSession {
         };
         let slot = Arc::new(TargetSlot::default());
         slot.publish(captured.clone());
+        let context = Arc::new(ContextSlot::default());
+        // Read the window in the background so the hotkey is never delayed.
+        // Only for a field Destroy may insert into: never its own window, a
+        // secure field, or without Accessibility.
+        if !needs_accessibility && captured.can_paste && crate::screen_context::enabled() {
+            let bundle_id = captured.bundle_id.clone();
+            let publish = Arc::clone(&context);
+            std::thread::spawn(move || {
+                publish.publish(crate::screen_context::capture(&bundle_id));
+            });
+        } else {
+            context.publish(None);
+        }
         let session_id = uuid::Uuid::new_v4().to_string();
         *lock(&self.active) = Some(ActiveDictation {
             id: session_id.clone(),
             started: captured.clone(),
             probe: Arc::clone(&slot),
+            context,
         });
         session_trace("capture", line!());
         DictationStart {
@@ -444,6 +496,53 @@ pub fn destroy_dictation_selected_text(
         .filter(|value| !value.trim().is_empty())
 }
 
+/// What the notch may say about the on-screen context: the app it came from
+/// and how many names and terms were found. Never the terms themselves.
+#[tauri::command]
+pub async fn destroy_dictation_context_summary(
+    app: tauri::AppHandle,
+    session_id: String,
+) -> Result<Option<crate::screen_context::ContextSummary>, String> {
+    let Some(active) = app.state::<DictationSession>().active(&session_id) else {
+        return Ok(None);
+    };
+    // Waiting for the background read must not block the UI thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        active
+            .context
+            .wait(CONTEXT_WAIT)
+            .and_then(|context| context.summary())
+    })
+    .await
+    .map_err(|_| "Context unavailable".to_string())
+}
+
+/// Correct names in a transcript to their on-screen spelling. Without
+/// context for this session, the text is returned unchanged.
+#[tauri::command]
+pub async fn destroy_dictation_apply_context(
+    app: tauri::AppHandle,
+    session_id: String,
+    text: String,
+) -> Result<crate::screen_context::Corrected, String> {
+    let unchanged = |text: String| crate::screen_context::Corrected {
+        text,
+        corrections: Vec::new(),
+    };
+    if text.chars().count() > 32_000 {
+        return Ok(unchanged(text));
+    }
+    let Some(active) = app.state::<DictationSession>().active(&session_id) else {
+        return Ok(unchanged(text));
+    };
+    tauri::async_runtime::spawn_blocking(move || match active.context.wait(CONTEXT_WAIT) {
+        Some(context) => crate::screen_context::correct_names(&text, &context.terms),
+        None => unchanged(text),
+    })
+    .await
+    .map_err(|_| "Context unavailable".to_string())
+}
+
 /// Memory-only previous insertion used for an explicit spoken correction.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
@@ -480,7 +579,6 @@ pub fn destroy_dictation_cancel(
         line!(),
     );
     let cancelled = state.cancel(&session_id);
-    use tauri::Manager;
     app.state::<crate::native_audio::NativeAudio>()
         .cancel(&session_id);
     cancelled
@@ -1145,8 +1243,8 @@ impl DeliveryPlan {
 #[cfg(test)]
 mod tests {
     use super::{
-        captured_target, ActiveDictation, DeliveryPlan, DictationSession, InlineInsertion,
-        TargetSlot, UNDO_WINDOW,
+        captured_target, ActiveDictation, ContextSlot, DeliveryPlan, DictationSession,
+        InlineInsertion, TargetSlot, CONTEXT_WAIT, UNDO_WINDOW,
     };
     use crate::focus::DictationFocusTarget;
     use std::sync::Arc;
@@ -1207,11 +1305,55 @@ mod tests {
             id: "session-1".into(),
             started: original.clone(),
             probe: slot,
+            context: Arc::new(ContextSlot::default()),
         });
 
         let start = session.current_or_capture_target();
         assert_eq!(start.session_id, "session-1");
         assert_eq!(start.target, original);
+    }
+
+    #[test]
+    fn context_slot_hands_back_a_late_read_and_times_out_without_one() {
+        let slot = Arc::new(ContextSlot::default());
+        assert!(slot.wait(Duration::from_millis(5)).is_none());
+        let publisher = Arc::clone(&slot);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(10));
+            publisher.publish(Some(crate::screen_context::ScreenContext {
+                source: "Notes".into(),
+                terms: vec!["Chen".into()],
+            }));
+        });
+        let context = slot.wait(Duration::from_secs(2)).expect("late context");
+        assert_eq!(context.terms, vec!["Chen".to_owned()]);
+        let empty = ContextSlot::default();
+        empty.publish(None);
+        assert!(empty.wait(Duration::from_secs(2)).is_none());
+    }
+
+    #[test]
+    fn context_is_scoped_to_its_session() {
+        let session = DictationSession::default();
+        let context = Arc::new(ContextSlot::default());
+        context.publish(Some(crate::screen_context::ScreenContext {
+            source: "Slack".into(),
+            terms: vec!["Chen".into()],
+        }));
+        *super::lock(&session.active) = Some(ActiveDictation {
+            id: "current".into(),
+            started: target("com.tinyspeck.slackmacgap", "slack", true),
+            probe: Arc::new(TargetSlot::default()),
+            context,
+        });
+        let corrected = session
+            .active("current")
+            .and_then(|active| active.context.wait(CONTEXT_WAIT))
+            .map(|context| crate::screen_context::correct_names("Hi Chan", &context.terms));
+        assert_eq!(corrected.unwrap().text, "Hi Chen");
+        assert!(session.active("stale").is_none());
+        assert!(session.take_active("current").is_some());
+        assert!(session.active("current").is_none());
     }
 
     #[test]
@@ -1221,6 +1363,7 @@ mod tests {
             id: "new-session".into(),
             started: target("com.apple.mail", "mail", false),
             probe: Arc::new(TargetSlot::default()),
+            context: Arc::new(ContextSlot::default()),
         });
         assert!(!session.cancel("old-session"));
         assert!(session.active("new-session").is_some());

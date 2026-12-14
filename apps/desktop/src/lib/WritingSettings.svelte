@@ -19,6 +19,7 @@
     loadPersonalDictationTerms,
     removePersonalDictationTerm,
   } from "./dictation/dictationState";
+  import ScreenContextSetting from "./ScreenContextSetting.svelte";
   import {
     currentDictationPreferences,
     deleteDictationSnippet,
@@ -330,6 +331,7 @@
       <section class="surface" class:embedded aria-label="Dictionary" aria-busy={termsBusy || snippetsBusy}>
         <div class="surface-heading"><div><p class="eyebrow">Dictionary</p><h2>The words that make you, you.</h2></div><BookOpenText size={22} strokeWidth={1.45} aria-hidden="true" /></div>
         {#if embedded}<div class="embedded-intro"><p>A little context. Better dictation.</p><span>Teach Destroy the names, products, and shorthand that matter to you.</span></div>{/if}
+        <ScreenContextSetting />
         <div class="segmented" class:second={dictionaryTab === "shortcuts"} role="tablist" aria-label="Dictionary sections">
           <button type="button" role="tab" aria-selected={dictionaryTab === "words"} class:active={dictionaryTab === "words"} onclick={() => dictionaryTab = "words"}>Words</button>
           <button type="button" role="tab" aria-selected={dictionaryTab === "shortcuts"} class:active={dictionaryTab === "shortcuts"} onclick={() => dictionaryTab = "shortcuts"}>Shortcuts</button>

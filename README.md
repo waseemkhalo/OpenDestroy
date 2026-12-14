@@ -103,6 +103,7 @@ In onboarding, choose **Advanced connection** and enter `http://127.0.0.1:8787` 
   - **Drive:** file-name searches go to Google Drive through your Composio project.
   - **Model:** it is downloaded once from Hugging Face.
 - **Clipboard:** to insert text, Destroy briefly puts it on the clipboard, pastes it and then restores what you had copied. That brief copy is marked [transient](http://nspasteboard.org), so clipboard managers that honor the convention (Maccy, Alfred, Raycast, Paste and others) don't record it. If pasting isn't possible, the text stays on the clipboard for you to paste, unmarked.
+- **Names from your screen:** when you dictate, Destroy reads the window you're typing in once, on your Mac, to spell names the way they're written there. Only the names are kept, only for that dictation, and nothing is sent anywhere. Password fields are never read. You can turn it off in Dictionary.
 - **No actions on your behalf:** Destroy never sends messages or changes file sharing from speech.
 
 Full details: [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md)

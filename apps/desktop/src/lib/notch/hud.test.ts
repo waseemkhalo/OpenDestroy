@@ -171,3 +171,26 @@ describe('live words in the notch', () => {
     expect(body).not.toContain('Words so far');
   });
 });
+
+describe('on-screen context in the notch', () => {
+  it('labels what Destroy read while recording, without live words', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'recording' as const, context: 'Using Slack · 4 names'}}}).body;
+    expect(body).toContain('Using Slack · 4 names');
+    expect(body).toMatch(/<section class="hud[^"]*\blive\b/);
+  });
+
+  it('keeps the label above live words', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'recording' as const, context: 'Using Mail · 2 names', live: 'hi Amy'}}}).body;
+    expect(body.indexOf('Using Mail')).toBeLessThan(body.indexOf('Words so far'));
+  });
+
+  it('lets a recording warning replace the label', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, phase: 'recording' as const, context: 'Using Notes · 1 name', message: 'About 15 seconds left. Release your shortcut to finish dictation.'}}}).body;
+    expect(body).not.toContain('Using Notes');
+  });
+
+  it('says which names were spelled from the screen after insertion', () => {
+    const body = render(DictationHud, {props: {state: {...initialHud(), visible: true, settle: {from: 'Thanks Amy Chan', to: 'Thanks Amy Chen', note: 'Spelled as on screen: Chen'}}}}).body;
+    expect(body).toContain('Spelled as on screen: Chen');
+  });
+});

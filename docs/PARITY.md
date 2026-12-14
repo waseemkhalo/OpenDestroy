@@ -19,6 +19,7 @@ These statuses describe source implementation, not a shipped product. Automated 
 | Writing preferences | Language, vocabulary and style settings | Explicit style samples are transient |
 | Voice snippets | Exact phrase/insert grammar and defined variables | Bounded snippet size/count |
 | Correction/undo | Short-lived previous insertion in the same field | Native editor undo interaction pending |
+| Names from screen | One bounded Accessibility read of the focused window at key-down; name-like words correct sound-alike transcript words on-device; notch shows the source and the corrections; can be turned off | How much text each app exposes through Accessibility, and correction accuracy, not yet checked on hardware |
 | Emoji | Three choices, spoken/keyboard choice and cancel | Destination must accept text |
 | GIF/sticker selection | Search, favorites and bounded rotation | Provider integration approvals/configuration required |
 | Personal integrations | Opt-in native Google Drive/Composio lookup and direct GIPHY search with Keychain keys | Provider approval, OAuth scope, network and receiving-app checks pending |

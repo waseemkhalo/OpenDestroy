@@ -98,6 +98,8 @@ fn layout_phase(snapshot: &Snapshot, has_recording_warning: bool) -> &str {
         "recording-warning"
     } else if recording && non_empty(snapshot, "live") {
         "recording-live"
+    } else if recording && non_empty(snapshot, "context") {
+        "recording-context"
     } else if snapshot.phase == "idle" && non_empty(snapshot, "settle") {
         "settle"
     } else {
@@ -215,6 +217,12 @@ mod tests {
             "revision": 3, "visible": true, "phase": "recording", "live": "  ", "settle": null
         }));
         assert_eq!(layout_phase(&empty, false), "recording");
+        let context_only = snapshot(serde_json::json!({
+            "revision": 6, "visible": true, "phase": "recording", "live": "",
+            "context": "Using Slack · 4 names"
+        }));
+        assert_eq!(layout_phase(&context_only, false), "recording-context");
+        assert_eq!(layout_phase(&context_only, true), "recording-warning");
         let settle = snapshot(serde_json::json!({
             "revision": 4, "visible": true, "phase": "idle",
             "settle": {"from": "um hello", "to": "Hello."}

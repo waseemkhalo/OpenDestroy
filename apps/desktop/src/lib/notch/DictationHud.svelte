@@ -11,6 +11,7 @@
   const recordingWarning = $derived(recording && (state.message.startsWith('No sound detected') || state.message.startsWith('About 15 seconds left')));
   const live = $derived(recording && !recordingWarning && Boolean(state.live?.trim()));
   const settling = $derived(!recording && Boolean(state.settle));
+  const contextLabel = $derived(recording && !recordingWarning && !live ? state.context?.trim() ?? '' : '');
   const notice = $derived(hudNotice(state));
   const failure = $derived(Boolean(state.error || state.clipboardCopied || state.recovery || state.needsAccessibility));
   const mac = typeof navigator === 'undefined' || /Mac|iPhone|iPad/.test(navigator.platform);
@@ -18,7 +19,7 @@
 </script>
 
 {#if state.visible}
-<section class="hud" class:recording-only={recording || settling} class:recording-warning={recordingWarning} class:live={live || settling} aria-label="Dictation" style={`--camera-width:${state.camera.width}px;--camera-height:${state.camera.height}px`}>
+<section class="hud" class:recording-only={recording || settling} class:recording-warning={recordingWarning} class:live={live || settling || Boolean(contextLabel)} aria-label="Dictation" style={`--camera-width:${state.camera.width}px;--camera-height:${state.camera.height}px`}>
   {#if recording}
     <button class="notch" aria-label="Cancel dictation" onclick={() => act('cancel')}>
       <RecordingStatus target={state.target} needsAccessibility={state.needsAccessibility} processing={state.phase === 'processing'} warning={state.phase === 'recording' ? state.message : ''}/>
@@ -26,10 +27,14 @@
     {#if state.phase === 'recording' && recordingWarning}
       <p class="recording-warning-copy" role="status">{state.message}</p>
     {:else if live}
+      {#if state.context}<p class="context-label">{state.context}</p>{/if}
       <div class="live-words"><LiveWords text={state.live} truncated={state.liveTruncated} processing={state.phase === 'processing'}/></div>
+    {:else if contextLabel}
+      <p class="context-label solo">{contextLabel}</p>
     {/if}
   {:else if settling}
     <button class="notch notch-cap" aria-label="Dismiss dictation" onclick={() => act('cancel')}></button>
+    {#if state.settle?.note}<p class="context-label">{state.settle.note}</p>{/if}
     <div class="live-words"><LiveWords settle={state.settle}/></div>
   {:else}
     <div class="feedback" role={failure?'alert':'status'}>
@@ -59,6 +64,9 @@
   .hud.recording-only.live{background:#000;border-radius:0 0 18px 18px;padding:0 0 12px}
   .live-words{height:calc(100vh - max(46px,var(--camera-height,34px)) - 16px);min-height:40px;padding:4px 20px 0;overflow:hidden}
   .notch-cap{display:block}
+  .context-label{margin:2px 20px 0;color:#85847f;font-size:10px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .context-label.solo{margin:0 20px;text-align:center}
+  .live .context-label + .live-words{height:calc(100vh - max(46px,var(--camera-height,34px)) - 34px)}
   .recording-warning-copy{margin:8px 12px 0;color:#f0cf7c;font-size:12px;line-height:18px;text-align:center}
   .notch{display:grid;grid-template-columns:128px var(--camera-width,200px) 128px;width:calc(var(--camera-width,200px) + 256px);min-width:calc(var(--camera-width,200px) + 256px);height:max(46px,var(--camera-height,34px));min-height:max(46px,var(--camera-height,34px));border:0;border-radius:0 0 18px 18px;padding:0;background:#000;cursor:pointer}
   .notch:hover{background:#000}
