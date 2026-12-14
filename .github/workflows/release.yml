@@ -1,6 +1,9 @@
 name: Publish signed release
 on:
   workflow_dispatch:
+  # Pushing a version tag (for example v0.1.2) also starts a release.
+  push:
+    tags: ['v*']
 permissions:
   contents: read
   deployments: write
@@ -26,6 +29,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check the tag matches the app version
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(python3 -c 'import json;print(json.load(open("apps/desktop/package.json"))["version"])')"
+          test "$TAG" = "v$VERSION" || { echo "Tag $TAG does not match app version $VERSION"; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
