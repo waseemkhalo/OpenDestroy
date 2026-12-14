@@ -16,7 +16,6 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | aead | 0.5.2 | MIT OR Apache-2.0 |
 | Rust | aes | 0.8.4 | MIT OR Apache-2.0 |
 | Rust | aes-gcm | 0.10.3 | Apache-2.0 OR MIT |
-| Rust | ahash | 0.8.12 | MIT OR Apache-2.0 |
 | Rust | aho-corasick | 1.1.4 | Unlicense OR MIT |
 | Rust | alloc-no-stdlib | 2.0.4 | BSD-3-Clause |
 | Rust | alloc-stdlib | 0.2.2 | BSD-3-Clause |
@@ -60,7 +59,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | chrono | 0.4.44 | MIT OR Apache-2.0 |
 | Rust | cipher | 0.4.4 | MIT OR Apache-2.0 |
 | Rust | combine | 4.6.7 | MIT |
-| Rust | cookie | 0.18.1 | MIT OR Apache-2.0 |
+| Rust | cookie | 0.18.4 | MIT OR Apache-2.0 |
 | Rust | core-foundation | 0.10.1 | MIT OR Apache-2.0 |
 | Rust | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 |
 | Rust | core-graphics | 0.25.0 | MIT OR Apache-2.0 |
@@ -123,7 +122,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | foreign-types | 0.5.0 | MIT/Apache-2.0 |
 | Rust | foreign-types-macros | 0.2.3 | MIT/Apache-2.0 |
 | Rust | foreign-types-shared | 0.3.1 | MIT/Apache-2.0 |
-| Rust | form_urlencoded | 1.2.2 | MIT OR Apache-2.0 |
+| Rust | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 |
 | Rust | futures-channel | 0.3.34 | MIT OR Apache-2.0 |
 | Rust | futures-core | 0.3.34 | MIT OR Apache-2.0 |
 | Rust | futures-executor | 0.3.32 | MIT OR Apache-2.0 |
@@ -157,9 +156,8 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | gtk-sys | 0.18.2 | MIT |
 | Rust | gtk3-macros | 0.18.2 | MIT |
 | Rust | hashbrown | 0.12.3 | MIT OR Apache-2.0 |
-| Rust | hashbrown | 0.14.5 | MIT OR Apache-2.0 |
 | Rust | hashbrown | 0.17.1 | MIT OR Apache-2.0 |
-| Rust | hashlink | 0.9.1 | MIT OR Apache-2.0 |
+| Rust | hashlink | 0.12.3 | MIT OR Apache-2.0 |
 | Rust | heck | 0.4.1 | MIT OR Apache-2.0 |
 | Rust | heck | 0.5.0 | MIT OR Apache-2.0 |
 | Rust | hex | 0.4.3 | MIT OR Apache-2.0 |
@@ -210,7 +208,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | libdbus-sys | 0.2.7 | Apache-2.0/MIT |
 | Rust | libloading | 0.7.4 | ISC |
 | Rust | libredox | 0.1.24 | MIT |
-| Rust | libsqlite3-sys | 0.30.1 | MIT |
+| Rust | libsqlite3-sys | 0.41.0 | MIT |
 | Rust | linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | Rust | litemap | 0.8.3 | Unicode-3.0 |
 | Rust | lock_api | 0.4.14 | MIT OR Apache-2.0 |
@@ -286,8 +284,8 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
 | Rust | quick-xml | 0.41.0 | MIT |
 | Rust | quinn | 0.11.11 | MIT OR Apache-2.0 |
-| Rust | quinn-proto | 0.11.17 | MIT OR Apache-2.0 |
-| Rust | quinn-udp | 0.5.15 | MIT OR Apache-2.0 |
+| Rust | quinn-proto | 0.11.19 | MIT OR Apache-2.0 |
+| Rust | quinn-udp | 0.5.16 | MIT OR Apache-2.0 |
 | Rust | quote | 1.0.47 | MIT OR Apache-2.0 |
 | Rust | r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
 | Rust | r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
@@ -312,16 +310,17 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | reqwest | 0.12.28 | MIT OR Apache-2.0 |
 | Rust | reqwest | 0.13.3 | MIT OR Apache-2.0 |
 | Rust | ring | 0.17.14 | Apache-2.0 AND ISC |
-| Rust | rusqlite | 0.32.1 | MIT |
+| Rust | rsqlite-vfs | 0.2.0 | MIT |
+| Rust | rusqlite | 0.44.0 | MIT |
 | Rust | rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
 | Rust | rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | Rust | rustix | 1.1.4 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| Rust | rustls | 0.23.44 | Apache-2.0 OR ISC OR MIT |
+| Rust | rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT |
 | Rust | rustls-native-certs | 0.8.3 | Apache-2.0 OR ISC OR MIT |
 | Rust | rustls-pki-types | 1.15.1 | MIT OR Apache-2.0 |
 | Rust | rustls-platform-verifier | 0.7.0 | MIT OR Apache-2.0 |
 | Rust | rustls-platform-verifier-android | 0.1.1 | MIT OR Apache-2.0 |
-| Rust | rustls-webpki | 0.103.15 | ISC |
+| Rust | rustls-webpki | 0.103.17 | ISC |
 | Rust | rustversion | 1.0.22 | MIT OR Apache-2.0 |
 | Rust | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 |
 | Rust | same-file | 1.0.6 | Unlicense/MIT |
@@ -340,7 +339,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | Rust | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
 | Rust | serde_derive_internals | 0.29.1 | MIT OR Apache-2.0 |
-| Rust | serde_json | 1.0.151 | MIT OR Apache-2.0 |
+| Rust | serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | Rust | serde_path_to_error | 0.1.20 | MIT OR Apache-2.0 |
 | Rust | serde_repr | 0.1.20 | MIT OR Apache-2.0 |
 | Rust | serde_spanned | 0.6.9 | MIT OR Apache-2.0 |
@@ -366,6 +365,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | softbuffer | 0.4.8 | MIT OR Apache-2.0 |
 | Rust | soup3 | 0.5.0 | MIT |
 | Rust | soup3-sys | 0.5.0 | MIT |
+| Rust | sqlite-wasm-rs | 0.7.0 | MIT |
 | Rust | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 |
 | Rust | string_cache | 0.9.0 | MIT OR Apache-2.0 |
 | Rust | string_cache_codegen | 0.6.1 | MIT OR Apache-2.0 |
@@ -458,7 +458,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | unicode-segmentation | 1.13.2 | MIT OR Apache-2.0 |
 | Rust | universal-hash | 0.5.1 | MIT OR Apache-2.0 |
 | Rust | untrusted | 0.9.0 | ISC |
-| Rust | url | 2.5.8 | MIT OR Apache-2.0 |
+| Rust | url | 2.5.9 | MIT OR Apache-2.0 |
 | Rust | urlencoding | 2.1.3 | MIT |
 | Rust | urlpattern | 0.3.0 | MIT |
 | Rust | utf-8 | 0.7.6 | MIT OR Apache-2.0 |
@@ -486,8 +486,8 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | Rust | web_atoms | 0.2.4 | MIT OR Apache-2.0 |
 | Rust | webkit2gtk | 2.0.2 | MIT |
 | Rust | webkit2gtk-sys | 2.0.2 | MIT |
-| Rust | webpki-root-certs | 1.0.7 | CDLA-Permissive-2.0 |
-| Rust | webpki-roots | 1.0.9 | CDLA-Permissive-2.0 |
+| Rust | webpki-root-certs | 1.0.12 | CDLA-Permissive-2.0 |
+| Rust | webpki-roots | 1.0.12 | CDLA-Permissive-2.0 |
 | Rust | webview2-com | 0.38.2 | MIT |
 | Rust | webview2-com-macros | 0.8.1 | MIT |
 | Rust | webview2-com-sys | 0.38.2 | MIT |
@@ -648,24 +648,24 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | npm | @types/deep-eql | 4.0.2 | MIT |
 | npm | @types/estree | 1.0.9 | MIT |
 | npm | @types/node | 25.9.5 | MIT |
-| npm | @vitest/expect | 4.1.11 | MIT |
-| npm | @vitest/mocker | 4.1.11 | MIT |
-| npm | @vitest/pretty-format | 4.1.11 | MIT |
-| npm | @vitest/runner | 4.1.11 | MIT |
-| npm | @vitest/snapshot | 4.1.11 | MIT |
-| npm | @vitest/spy | 4.1.11 | MIT |
-| npm | @vitest/utils | 4.1.11 | MIT |
+| npm | @vitest/expect | 4.1.12 | MIT |
+| npm | @vitest/mocker | 4.1.12 | MIT |
+| npm | @vitest/pretty-format | 4.1.12 | MIT |
+| npm | @vitest/runner | 4.1.12 | MIT |
+| npm | @vitest/snapshot | 4.1.12 | MIT |
+| npm | @vitest/spy | 4.1.12 | MIT |
+| npm | @vitest/utils | 4.1.12 | MIT |
 | npm | acorn | 8.18.0 | MIT |
 | npm | aria-query | 5.3.1 | Apache-2.0 |
 | npm | assertion-error | 2.0.1 | MIT |
 | npm | axobject-query | 4.1.0 | Apache-2.0 |
-| npm | chai | 6.2.2 | MIT |
+| npm | chai | 6.3.0 | MIT |
 | npm | chokidar | 4.0.3 | MIT |
 | npm | clsx | 2.1.1 | MIT |
 | npm | convert-source-map | 2.0.0 | MIT |
 | npm | debug | 4.4.3 | MIT |
 | npm | deepmerge | 4.3.1 | MIT |
-| npm | devalue | 5.9.2 | MIT |
+| npm | devalue | 5.9.4 | MIT |
 | npm | es-module-lexer | 2.3.2 | MIT |
 | npm | esbuild | 0.25.12 | MIT |
 | npm | esm-env | 1.2.2 | MIT |
@@ -690,7 +690,7 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | npm | rollup | 4.63.1 | MIT |
 | npm | sade | 1.8.1 | MIT |
 | npm | siginfo | 2.0.0 | ISC |
-| npm | source-map-js | 1.2.1 | BSD-3-Clause |
+| npm | source-map-js | 1.3.0 | BSD-3-Clause |
 | npm | stackback | 0.0.2 | MIT |
 | npm | std-env | 4.2.0 | MIT |
 | npm | svelte | 5.57.0 | MIT |
@@ -698,12 +698,12 @@ The current app bundle artwork is `apps/desktop/src-tauri/icons/icon.png`. The c
 | npm | tinybench | 2.9.0 | MIT |
 | npm | tinyexec | 1.3.1 | MIT |
 | npm | tinyglobby | 0.2.17 | MIT |
-| npm | tinyrainbow | 3.1.1 | MIT |
+| npm | tinyrainbow | 3.2.1 | MIT |
 | npm | typescript | 5.6.3 | Apache-2.0 |
 | npm | undici-types | 7.24.6 | MIT |
-| npm | vite | 6.4.3 | MIT |
+| npm | vite | 6.4.6 | MIT |
 | npm | vitefu | 1.1.3 | MIT |
-| npm | vitest | 4.1.11 | MIT |
+| npm | vitest | 4.1.12 | MIT |
 | npm | why-is-node-running | 2.3.0 | MIT |
 | npm | zimmerframe | 1.1.5 | MIT |
 
