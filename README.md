@@ -19,7 +19,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-> **Free Mac preview (0.1.1).** [Download the signed, notarized app](https://github.com/waseemkhalo/OpenDestroy/releases/latest) for Apple Silicon or Intel (macOS 14+), or build it from source. It's early: see [status](#status) for what's still being verified.
+> **Free Mac preview (0.1.2).** [Download the signed, notarized app](https://github.com/waseemkhalo/OpenDestroy/releases/latest) for Apple Silicon or Intel (macOS 14+), or build it from source. It's early: see [status](#status) for what's still being verified.
 
 <!-- Add a 30–60 second demo GIF or video here, recorded on a real Mac. -->
 
